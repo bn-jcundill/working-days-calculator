@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Working Days Calculator</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 560px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #222;
+    }
+    h2 { font-size: 1.2rem; margin-bottom: 1rem; }
+    label { display: block; margin-bottom: 0.4rem; font-weight: bold; }
+    input[type="date"] {
+      padding: 0.5rem;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      margin-left: 0.6rem;
+      padding: 0.5rem 1.2rem;
+      font-size: 1rem;
+      background: #0066cc;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    button:hover { background: #0052a3; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1.4rem;
+      font-size: 1rem;
+    }
+    th {
+      text-align: left;
+      padding: 0.5rem 0.8rem;
+      background: #f0f4f8;
+      border-bottom: 2px solid #ccc;
+      font-size: 0.85rem;
+      color: #555;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    td {
+      padding: 0.6rem 0.8rem;
+      border-bottom: 1px solid #eee;
+    }
+    td.days {
+      font-weight: bold;
+      font-size: 1.3rem;
+      color: #0066cc;
+      text-align: right;
+      white-space: nowrap;
+    }
+    td.note {
+      font-size: 0.78rem;
+      color: #888;
+    }
+    .range {
+      margin-top: 0.6rem;
+      font-size: 0.85rem;
+      color: #555;
+    }
+    .disclaimer {
+      margin-top: 1rem;
+      font-size: 0.78rem;
+      color: #999;
+      border-top: 1px solid #eee;
+      padding-top: 0.6rem;
+    }
+  </style>
+</head>
+<body>
+  <h2>Working Days Calculator</h2>
+  <label for="targetDate">Target date:</label>
+  <div>
+    <input type="date" id="targetDate" />
+    <button onclick="calculate()">Calculate</button>
+  </div>
+  <div class="range" id="range"></div>
+  <table id="resultsTable" style="display:none">
+    <thead>
+      <tr>
+        <th>Country</th>
+        <th style="text-align:right">Working Days</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="disclaimer">* India: only 3 fixed national holidays included (Republic Day, Independence Day, Gandhi Jayanti). State/regional and lunar-calendar holidays not calculated — actual working days will be fewer.</div>
+
+  <script>
+    // ── Shared utilities ────────────────────────────────────────────
+
+    function workingDays(targetDate, getHolidaysFn) {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(targetDate);
+      end.setHours(0, 0, 0, 0);
+      if (end <= start) return 0;
+      const holidays = getHolidaysFn(start.getFullYear(), end.getFullYear());
+      const hSet = new Set(holidays.map(d => d.toDateString()));
+      let count = 0;
+      const cur = new Date(start);
+      while (cur <= end) {
+        const day = cur.getDay();
+        if (day !== 0 && day !== 6 && !hSet.has(cur.toDateString())) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      return count;
+    }
+
+    function getEasterSunday(y) {
+      const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+      const d = Math.floor(b / 4), e = b % 4;
+      const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4), k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(y, month, day);
+    }
+
+    function addDays(date, n) {
+      const d = new Date(date); d.setDate(d.getDate() + n); return d;
+    }
+
+    function nthWeekday(year, month, weekday, n) {
+      const d = new Date(year, month, 1);
+      const day = 1 + (weekday - d.getDay() + 7) % 7 + (n - 1) * 7;
+      return new Date(year, month, day);
+    }
+
+    function lastWeekday(year, month, weekday) {
+      const d = new Date(year, month + 1, 0);
+      d.setDate(d.getDate() - (d.getDay() - weekday + 7) % 7);
+      return d;
+    }
+
+    // ── UK (England & Wales) ───────────────────────────────────────
+
+    function ukHolidays(from, to) {
+      const h = [];
+      for (let y = from; y <= to; y++) {
+        const e = getEasterSunday(y);
+        h.push(
+          ukSub(new Date(y, 0, 1)),
+          addDays(e, -2),
+          addDays(e, 1),
+          nthWeekday(y, 4, 1, 1),
+          lastWeekday(y, 4, 1),
+          lastWeekday(y, 7, 1),
+          ukSub(new Date(y, 11, 25)),
+          ukSubBoxing(new Date(y, 11, 26)),
+        );
+      }
+      return h;
+    }
+
+    function ukSub(date) {
+      const d = new Date(date);
+      if (d.getDay() === 6) d.setDate(d.getDate() + 2);
+      else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+      return d;
+    }
+
+    function ukSubBoxing(date) {
+      const xmas = ukSub(new Date(date.getFullYear(), 11, 25));
+      const d = new Date(date);
+      if (d.getDay() === 6) d.setDate(d.getDate() + 2);
+      else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+      if (d.toDateString() === xmas.toDateString()) d.setDate(d.getDate() + 1);
+      return d;
+    }
+
+    // ── Austria ────────────────────────────────────────────────────
+
+    function austriaHolidays(from, to) {
+      const h = [];
+      for (let y = from; y <= to; y++) {
+        const e = getEasterSunday(y);
+        h.push(
+          new Date(y, 0, 1),    // New Year's Day
+          new Date(y, 0, 6),    // Epiphany
+          addDays(e, 1),        // Easter Monday
+          new Date(y, 4, 1),    // Labour Day
+          addDays(e, 39),       // Ascension
+          addDays(e, 50),       // Whit Monday
+          addDays(e, 60),       // Corpus Christi
+          new Date(y, 7, 15),   // Assumption
+          new Date(y, 9, 26),   // National Day
+          new Date(y, 10, 1),   // All Saints
+          new Date(y, 11, 8),   // Immaculate Conception
+          new Date(y, 11, 25),  // Christmas
+          new Date(y, 11, 26),  // St Stephen's Day
+        );
+      }
+      return h;
+    }
+
+    // ── Portugal ───────────────────────────────────────────────────
+
+    function portugalHolidays(from, to) {
+      const h = [];
+      for (let y = from; y <= to; y++) {
+        const e = getEasterSunday(y);
+        h.push(
+          new Date(y, 0, 1),    // New Year's Day
+          addDays(e, -2),       // Good Friday
+          new Date(y, 3, 25),   // Freedom Day
+          new Date(y, 4, 1),    // Labour Day
+          new Date(y, 5, 10),   // Portugal Day
+          addDays(e, 60),       // Corpus Christi
+          new Date(y, 7, 15),   // Assumption
+          new Date(y, 9, 5),    // Republic Day
+          new Date(y, 10, 1),   // All Saints
+          new Date(y, 11, 1),   // Restoration of Independence
+          new Date(y, 11, 8),   // Immaculate Conception
+          new Date(y, 11, 25),  // Christmas
+        );
+      }
+      return h;
+    }
+
+    // ── India (national holidays only) ────────────────────────────
+
+    function indiaHolidays(from, to) {
+      const h = [];
+      for (let y = from; y <= to; y++) {
+        h.push(
+          new Date(y, 0, 26),   // Republic Day
+          new Date(y, 7, 15),   // Independence Day
+          new Date(y, 9, 2),    // Gandhi Jayanti
+        );
+      }
+      return h;
+    }
+
+    // ── USA (federal holidays) ────────────────────────────────────
+
+    function usaHolidays(from, to) {
+      const h = [];
+      for (let y = from; y <= to; y++) {
+        h.push(
+          usSub(new Date(y, 0, 1)),         // New Year's Day
+          nthWeekday(y, 0, 1, 3),           // MLK Day (3rd Mon Jan)
+          nthWeekday(y, 1, 1, 3),           // Presidents' Day (3rd Mon Feb)
+          lastWeekday(y, 4, 1),             // Memorial Day (last Mon May)
+          usSub(new Date(y, 5, 19)),        // Juneteenth
+          usSub(new Date(y, 6, 4)),         // Independence Day
+          nthWeekday(y, 8, 1, 1),           // Labor Day (1st Mon Sep)
+          nthWeekday(y, 9, 1, 2),           // Columbus Day (2nd Mon Oct)
+          usSub(new Date(y, 10, 11)),       // Veterans Day
+          nthWeekday(y, 10, 4, 4),          // Thanksgiving (4th Thu Nov)
+          usSub(new Date(y, 11, 25)),       // Christmas
+        );
+      }
+      return h;
+    }
+
+    function usSub(date) {
+      const d = new Date(date);
+      if (d.getDay() === 6) d.setDate(d.getDate() - 1);       // Sat → Fri
+      else if (d.getDay() === 0) d.setDate(d.getDate() + 1);  // Sun → Mon
+      return d;
+    }
+
+    // ── Countries config ──────────────────────────────────────────
+
+    const COUNTRIES = [
+      { flag: '🇬🇧', name: 'United Kingdom', fn: ukHolidays,       note: 'England & Wales' },
+      { flag: '🇦🇹', name: 'Austria',         fn: austriaHolidays,  note: '13 national holidays' },
+      { flag: '🇵🇹', name: 'Portugal',        fn: portugalHolidays, note: '12 national holidays' },
+      { flag: '🇮🇳', name: 'India',           fn: indiaHolidays,    note: '3 fixed national only *' },
+      { flag: '🇺🇸', name: 'USA',             fn: usaHolidays,      note: 'Federal holidays' },
+    ];
+
+    // ── Render ────────────────────────────────────────────────────
+
+    function calculate() {
+      const input = document.getElementById('targetDate').value;
+      if (!input) return;
+      const target = new Date(input + 'T00:00:00');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      document.getElementById('range').textContent =
+        `${today.toLocaleDateString('en-GB')} → ${target.toLocaleDateString('en-GB')}`;
+
+      const tbody = document.getElementById('tbody');
+      tbody.innerHTML = '';
+
+      COUNTRIES.forEach(({ flag, name, fn, note }) => {
+        const days = workingDays(target, fn);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${flag} ${name}</td>
+          <td class="days">${days > 0 ? days : '—'}</td>
+          <td class="note">${note}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('resultsTable').style.display = 'table';
+    }
+
+    document.getElementById('targetDate').value = '2026-09-22';
+    calculate();
+  </script>
+</body>
+</html>
